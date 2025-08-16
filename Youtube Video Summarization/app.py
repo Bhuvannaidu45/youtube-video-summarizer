@@ -48,24 +48,27 @@ if st.button("Summarize the Content from YT or Website"):
     else:
         try:
             with st.spinner("Loading content and generating summary..."):
-                # Load content based on URL type
-                if "youtube.com" in generic_url:
+                # Determine the loader based on URL type
+                if "youtube.com" in generic_url or "youtu.be" in generic_url:
                     loader = YoutubeLoader.from_youtube_url(generic_url, add_video_info=False)
                 else:
+                    # Note: UnstructuredURLLoader may load large amounts of data from websites without content limits,
+                    # which can cause performance issues. Consider future optimizations to restrict fetched content size.
                     loader = UnstructuredURLLoader(
                         urls=[generic_url],
                         ssl_verify=False,
                         headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_5_1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"}
                     )
-                docs = loader.load()
-                
-                if not docs:
+                documents = loader.load()
+
+                # Check if any documents were loaded
+                if not documents or len(documents) == 0:
                     st.error("Failed to load content from the URL. Please check the link or try again later.")
                 else:
-                    # Summarize loaded content
-                    output_summary = summarize_content(docs, llm, prompt)
-                    st.success("Summary generated successfully!")
-                    st.write(output_summary)
+                    # Summarize the content using the defined function
+                    summary = summarize_content(documents, llm, prompt)
+                    st.subheader("Summary of the content")
+                    st.write(summary)
         except Exception as e:
-            st.error(f"An error occurred: {str(e)}")
-            st.exception(f"Detailed Exception: {e}")
+            st.error(f"An error occurred while processing the content: {str(e)}")
+            st.error("Please check your URL or API key, or try again later.")
