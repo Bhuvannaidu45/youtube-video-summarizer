@@ -1,56 +1,71 @@
-import validators,streamlit as st
+import validators, streamlit as st
 from langchain.prompts import PromptTemplate
 from langchain_groq import ChatGroq
 from langchain.chains.summarize import load_summarize_chain
-from langchain_community.document_loaders import YoutubeLoader,UnstructuredURLLoader
+from langchain_community.document_loaders import YoutubeLoader, UnstructuredURLLoader
 
 
-## sstreamlit APP
+# Streamlit App Configuration
 st.set_page_config(page_title="LangChain: Summarize Text From YT or Website", page_icon="🦜")
 st.title("🦜 LangChain: Summarize Text From YT or Website")
 st.subheader('Summarize URL')
 
 
-
-## Get the Groq API Key and url(YT or website)to be summarized
+# Sidebar for API Key Input
 with st.sidebar:
-    groq_api_key=st.text_input("Groq API Key",value="",type="password")
+    groq_api_key = st.text_input("Groq API Key", value="", type="password")
 
-generic_url=st.text_input("URL",label_visibility="collapsed")
+generic_url = st.text_input("URL", label_visibility="collapsed")
 
-## Gemma Model USsing Groq API
-llm =ChatGroq(model="Gemma-7b-It", groq_api_key=groq_api_key)
+# Initialize LLM with Groq API
+if groq_api_key:
+    llm = ChatGroq(model="Gemma-7b-It", groq_api_key=groq_api_key)
+else:
+    llm = None
 
-prompt_template="""
+# Define Summarization Prompt
+prompt_template = """
 Provide a summary of the following content in 300 words:
-Content:{text}
-
+Content: {text}
 """
-prompt=PromptTemplate(template=prompt_template,input_variables=["text"])
+prompt = PromptTemplate(template=prompt_template, input_variables=["text"])
 
+# Summarization Function
+def summarize_content(documents, llm, prompt):
+    """Helper function to summarize content using the specified chain type."""
+    chain = load_summarize_chain(llm, chain_type="map_reduce", prompt=prompt)
+    return chain.run(documents)
+
+# Process URL and Summarize Content
 if st.button("Summarize the Content from YT or Website"):
-    ## Validate all the inputs
+    # Validate inputs
     if not groq_api_key.strip() or not generic_url.strip():
-        st.error("Please provide the information to get started")
+        st.error("Please provide both the Groq API Key and a URL to get started.")
     elif not validators.url(generic_url):
-        st.error("Please enter a valid Url. It can may be a YT video utl or website url")
-
+        st.error("Please enter a valid URL. It can be a YouTube video URL or a website URL.")
+    elif not llm:
+        st.error("Groq API Key is invalid or not initialized.")
     else:
         try:
-            with st.spinner("Waiting..."):
-                ## loading the website or yt video data
+            with st.spinner("Loading content and generating summary..."):
+                # Load content based on URL type
                 if "youtube.com" in generic_url:
-                    loader=YoutubeLoader.from_youtube_url(generic_url,add_video_info=True)
+                    loader = YoutubeLoader.from_youtube_url(generic_url, add_video_info=False)
                 else:
-                    loader=UnstructuredURLLoader(urls=[generic_url],ssl_verify=False,
-                                                 headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_5_1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"})
-                docs=loader.load()
-
-                ## Chain For Summarization
-                chain=load_summarize_chain(llm,chain_type="stuff",prompt=prompt)
-                output_summary=chain.run(docs)
-
-                st.success(output_summary)
+                    loader = UnstructuredURLLoader(
+                        urls=[generic_url],
+                        ssl_verify=False,
+                        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_5_1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Safari/537.36"}
+                    )
+                docs = loader.load()
+                
+                if not docs:
+                    st.error("Failed to load content from the URL. Please check the link or try again later.")
+                else:
+                    # Summarize loaded content
+                    output_summary = summarize_content(docs, llm, prompt)
+                    st.success("Summary generated successfully!")
+                    st.write(output_summary)
         except Exception as e:
-            st.exception(f"Exception:{e}")
-                    
+            st.error(f"An error occurred: {str(e)}")
+            st.exception(f"Detailed Exception: {e}")
